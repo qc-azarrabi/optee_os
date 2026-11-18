@@ -9,6 +9,7 @@
 #include <initcall.h>
 #include <io.h>
 #include <kernel/dt.h>
+#include <kernel/ffa_service.h>
 #include <kernel/interrupt.h>
 #include <kernel/notif.h>
 #include <kernel/panic.h>
@@ -121,6 +122,16 @@ static struct ffa_rxtx my_rxtx __nex_data = {
 	.size = sizeof(__rx_buf),
 };
 #endif
+
+uint16_t thread_spmc_get_endpoint_id(void)
+{
+	return optee_core_lsp.sp_id;
+}
+
+uint32_t thread_spmc_get_ffa_version(void)
+{
+	return my_rxtx.ffa_vers;
+}
 
 bool spmc_is_reserved_id(uint16_t id)
 {
@@ -935,7 +946,14 @@ optee_lsp_handle_direct_request(struct thread_smc_1_2_regs *args,
 	}
 
 	if (args->a0 == FFA_MSG_SEND_DIRECT_REQ2) {
+#ifdef CFG_FFA_SERVICE
+		thread_ffa_alloc_and_run(args, ffa_service_thread_entry);
+		/* No thread was available; complete with an empty response. */
+		spmc_set_args(args, FFA_MSG_SEND_DIRECT_RESP2,
+			      swap_src_dst(args->a1), 0, 0, 0, 0);
+#else
 		set_simple_ret_val(args, FFA_NOT_SUPPORTED);
+#endif
 		return;
 	}
 
@@ -2203,6 +2221,10 @@ static uint32_t get_rpc_arg(uint32_t cmd, size_t num_params,
 	size_t sz = OPTEE_MSG_GET_ARG_SIZE(THREAD_RPC_MAX_NUM_PARAMS);
 	struct thread_ctx *thr = threads + thread_get_id();
 	struct optee_msg_arg *arg = thr->rpc_arg;
+
+	/* FF-A-only threads cannot borrow cached Linux RPC buffers. */
+	if (thr->flags & THREAD_FLAGS_FFA_ONLY)
+		return TEE_ERROR_NOT_SUPPORTED;
 
 	if (num_params > THREAD_RPC_MAX_NUM_PARAMS)
 		return TEE_ERROR_BAD_PARAMETERS;

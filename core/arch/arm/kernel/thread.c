@@ -282,7 +282,7 @@ void thread_alloc_and_run(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
 			       thread_std_smc_entry, 0);
 }
 
-#ifdef CFG_SECURE_PARTITION
+#if defined(CFG_SECURE_PARTITION) || defined(CFG_FFA_SERVICE)
 static void init_regs_spmc(struct thread_ctx *thread,
 			   const struct thread_smc_1_2_regs *args, void *pc)
 {
@@ -299,7 +299,7 @@ static void init_regs_spmc(struct thread_ctx *thread,
 		thread->regs.x[n] = 0;
 }
 
-void thread_sp_alloc_and_run(struct thread_smc_1_2_regs *args)
+void thread_ffa_alloc_and_run(struct thread_smc_1_2_regs *args, void *entry)
 {
 	struct thread_core_local *l = thread_get_core_local();
 	struct thread_ctx *thread = alloc_thread(THREAD_FLAGS_FFA_ONLY);
@@ -307,7 +307,7 @@ void thread_sp_alloc_and_run(struct thread_smc_1_2_regs *args)
 	if (!thread)
 		return;
 
-	init_regs_spmc(thread, args, spmc_sp_thread_entry);
+	init_regs_spmc(thread, args, entry);
 #ifdef CFG_CORE_PAUTH
 	thread->regs.apiakey_hi = thread->keys.apia_hi;
 	thread->regs.apiakey_lo = thread->keys.apia_lo;

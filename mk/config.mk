@@ -1158,6 +1158,14 @@ else
 CFG_CALLOUT ?= $(CFG_CORE_ASYNC_NOTIF)
 endif
 
+# UUID-dispatched Direct Message 2 services under an S-EL2 SPMC.
+CFG_FFA_SERVICE ?= n
+$(eval $(call cfg-depends-all,CFG_FFA_SERVICE,CFG_ARM64_core \
+	 CFG_CORE_SEL2_SPMC))
+ifeq ($(CFG_FFA_SERVICE),y)
+$(call force,CFG_NS_VIRTUALIZATION,n)
+endif
+
 # Enable notification based test watchdog
 CFG_NOTIF_TEST_WD ?= $(call cfg-all-enabled,CFG_ENABLE_EMBEDDED_TESTS \
 		       CFG_CALLOUT CFG_CORE_ASYNC_NOTIF)
