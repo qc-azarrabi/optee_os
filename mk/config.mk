@@ -1035,6 +1035,14 @@ $(eval $(call cfg-depends-all,CFG_VIRTIO_DEVICE,CFG_VIRTIO))
 CFG_VIRTIO_MSG ?= n
 $(eval $(call cfg-depends-all,CFG_VIRTIO_MSG,CFG_VIRTIO))
 
+# UUID-dispatched Direct Message 2 services under an S-EL2 SPMC.
+CFG_FFA_SERVICE ?= n
+$(eval $(call cfg-depends-all,CFG_FFA_SERVICE,CFG_ARM64_core \
+	 CFG_CORE_SEL2_SPMC))
+ifeq ($(CFG_FFA_SERVICE),y)
+$(call force,CFG_NS_VIRTUALIZATION,n)
+endif
+
 # When enabled, CFG_DRIVERS_NVMEM provides a framework to register nvmem
 # providers and allow consumer drivers to get NVMEM cells using the Device Tree.
 CFG_DRIVERS_NVMEM ?= n
