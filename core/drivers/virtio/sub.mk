@@ -11,3 +11,4 @@ srcs-y += virtio_ffa_common.c
 srcs-$(CFG_VIRTIO_DRIVER) += virtio_ffa_fe.c
 srcs-$(CFG_VIRTIO_DEVICE) += virtio_ffa_be.c
 endif
+subdirs-$(CFG_VSOCK) += vsock

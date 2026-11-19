@@ -1031,6 +1031,10 @@ $(eval $(call cfg-depends-all,CFG_VIRTIO_DRIVER,CFG_VIRTIO))
 CFG_VIRTIO_DEVICE ?= n
 $(eval $(call cfg-depends-all,CFG_VIRTIO_DEVICE,CFG_VIRTIO))
 
+# Nonblocking kernel stream sockets.
+CFG_VSOCK ?= n
+$(eval $(call cfg-depends-all,CFG_VSOCK,CFG_VIRTIO))
+
 # Revision 1 message transport with a carrier supplied by the platform.
 CFG_VIRTIO_MSG ?= n
 $(eval $(call cfg-depends-all,CFG_VIRTIO_MSG,CFG_VIRTIO))

@@ -51,3 +51,4 @@ endif
 
 srcs-y += uuid.c
 srcs-y += tee_supp_plugin_rpc.c
+srcs-$(CFG_VSOCK) += tee_vsock.c
