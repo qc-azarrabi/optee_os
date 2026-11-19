@@ -57,4 +57,20 @@ void virtio_vsock_decode_header(const void *buffer,
 void virtio_vsock_encode_header(void *buffer,
 				const struct virtio_vsock_hdr *hdr);
 
+struct virtio_be_dev;
+struct tee_vsock_endpoint;
+
+/* Configure before exposing the device; guest CID must be in [3, 2^32-2]. */
+TEE_Result virtio_vsock_be_set_cid(struct virtio_be_dev *vbe_dev, uint64_t cid);
+struct tee_vsock_endpoint *
+virtio_vsock_be_get_endpoint(struct virtio_be_dev *vbe_dev);
+/* The owner retains the device. Overlapping work returns TEE_ERROR_BUSY. */
+TEE_Result virtio_vsock_be_process(struct virtio_be_dev *vbe_dev,
+				   size_t budget);
+/* Acquire by guest CID. Release with tee_vsock_endpoint_put(). */
+struct tee_vsock_endpoint *virtio_vsock_be_acquire_endpoint(uint64_t cid);
+/* Serialize with device control. Active packet processing returns BUSY. */
+TEE_Result virtio_vsock_be_transport_reset(struct virtio_be_dev *vbe_dev,
+					   uint64_t cid);
+
 #endif /* __DRIVERS_VIRTIO_VSOCK_H */

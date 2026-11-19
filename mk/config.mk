@@ -1035,6 +1035,16 @@ $(eval $(call cfg-depends-all,CFG_VIRTIO_DEVICE,CFG_VIRTIO))
 CFG_VSOCK ?= n
 $(eval $(call cfg-depends-all,CFG_VSOCK,CFG_VIRTIO))
 
+# Virtio socket device backend.
+CFG_VIRTIO_VSOCK_DEVICE ?= n
+$(eval $(call cfg-depends-all,CFG_VIRTIO_VSOCK_DEVICE,CFG_VSOCK \
+	 CFG_VIRTIO_DEVICE))
+
+ifeq ($(CFG_VIRTIO_VSOCK_DEVICE),y)
+# First guest CID allocated by the vsock class.
+CFG_VIRTIO_VSOCK_CID ?= $(or $(CFG_VIRTIO_FFA_VSOCK_CID),3)
+endif
+
 # Revision 1 message transport with a carrier supplied by the platform.
 CFG_VIRTIO_MSG ?= n
 $(eval $(call cfg-depends-all,CFG_VIRTIO_MSG,CFG_VIRTIO))
