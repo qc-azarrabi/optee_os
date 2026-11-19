@@ -57,8 +57,15 @@ void virtio_vsock_decode_header(const void *buffer,
 void virtio_vsock_encode_header(void *buffer,
 				const struct virtio_vsock_hdr *hdr);
 
+struct virtio_device;
 struct virtio_be_dev;
 struct tee_vsock_endpoint;
+
+/* Acquire by local CID. Release with tee_vsock_endpoint_put(). */
+struct tee_vsock_endpoint *virtio_vsock_acquire_endpoint(uint64_t cid);
+
+/* Caller retains @vdev. Concurrent progress returns TEE_ERROR_BUSY. */
+TEE_Result virtio_vsock_process(struct virtio_device *vdev, size_t budget);
 
 /* Configure before exposing the device; guest CID must be in [3, 2^32-2]. */
 TEE_Result virtio_vsock_be_set_cid(struct virtio_be_dev *vbe_dev, uint64_t cid);

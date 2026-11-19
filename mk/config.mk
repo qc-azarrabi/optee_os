@@ -1035,6 +1035,11 @@ $(eval $(call cfg-depends-all,CFG_VIRTIO_DEVICE,CFG_VIRTIO))
 CFG_VSOCK ?= n
 $(eval $(call cfg-depends-all,CFG_VSOCK,CFG_VIRTIO))
 
+# Virtio socket frontend.
+CFG_VIRTIO_VSOCK_DRIVER ?= n
+$(eval $(call cfg-depends-all,CFG_VIRTIO_VSOCK_DRIVER,CFG_VSOCK \
+	 CFG_VIRTIO_DRIVER))
+
 # Virtio socket device backend.
 CFG_VIRTIO_VSOCK_DEVICE ?= n
 $(eval $(call cfg-depends-all,CFG_VIRTIO_VSOCK_DEVICE,CFG_VSOCK \
