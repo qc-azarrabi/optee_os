@@ -1160,6 +1160,11 @@ CFG_FFA_MEMORY_TEST ?= n
 $(eval $(call cfg-depends-all,CFG_FFA_MEMORY_TEST,CFG_FFA_SERVICE \
 	 CFG_CORE_DYN_SHM CFG_TEE_CORE_EMBED_INTERNAL_TESTS CFG_DT))
 
+# Direct Message 2 and polled events for the Virtio-msg/FF-A binding.
+CFG_VIRTIO_FFA ?= n
+$(eval $(call cfg-depends-all,CFG_VIRTIO_FFA,CFG_VIRTIO_MSG CFG_FFA_SERVICE \
+	 CFG_CORE_DYN_SHM))
+
 ifeq ($(filter y, $(CFG_CORE_SEL1_SPMC) $(CFG_CORE_SEL2_SPMC) \
 		  $(CFG_CORE_EL3_SPMC)),y)
 # FF-A case, handled via the FF-A ABI
