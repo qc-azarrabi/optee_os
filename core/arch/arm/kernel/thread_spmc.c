@@ -2691,6 +2691,45 @@ static uint32_t get_ffa_version(uint32_t my_version)
 	return args.a0;
 }
 
+TEE_Result thread_spmc_memory_call(struct thread_smc_args *args,
+				   const void *tx, size_t tx_size,
+				   void *rx, size_t *rx_size)
+{
+	uint32_t exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	TEE_Result res = TEE_SUCCESS;
+	size_t size = 0;
+	uint32_t fid = args->a0;
+	bool rx_owned = false;
+
+	if (tx_size > my_rxtx.size) {
+		res = TEE_ERROR_BAD_PARAMETERS;
+		goto out;
+	}
+	if (tx_size)
+		memcpy(my_rxtx.tx, tx, tx_size);
+	thread_smccc(args);
+	if (args->a0 == FFA_MEM_RETRIEVE_RESP) {
+		size = args->a2;
+		rx_owned = true;
+	} else if (args->a0 == FFA_MEM_FRAG_TX && fid == FFA_MEM_FRAG_RX) {
+		size = args->a3;
+		rx_owned = true;
+	}
+	if (rx_owned) {
+		if (!rx || !rx_size || size > *rx_size || size > my_rxtx.size)
+			res = TEE_ERROR_BAD_FORMAT;
+		else
+			memcpy(rx, my_rxtx.rx, size);
+		if (ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0))
+			res = TEE_ERROR_COMMUNICATION;
+	}
+	if (rx_size)
+		*rx_size = size;
+out:
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	return res;
+}
+
 static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 			       uint32_t *tot_len, uint32_t *frag_len)
 {
@@ -2777,6 +2816,7 @@ void thread_spmc_relinquish(uint64_t cookie)
 	struct thread_smc_args args = {
 		.a0 = FFA_MEM_RELINQUISH,
 	};
+	uint32_t exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
 
 	memset(relinquish_desc, 0, sizeof(*relinquish_desc));
 	relinquish_desc->handle = cookie;
@@ -2786,6 +2826,7 @@ void thread_spmc_relinquish(uint64_t cookie)
 	thread_smccc(&args);
 	if (!is_ffa_success(args.a0))
 		EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
 }
 
 static int set_pages(struct mobj_ffa *mf, uint64_t cookie, void *buf,
@@ -2869,6 +2910,7 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 	uint32_t frag_len = 0;
 	uint32_t tot_len = 0;
 	void *buf = NULL;
+	uint32_t exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
 
 	if (use_case == MOBJ_USE_CASE_NS_SHM)
 		retrieve_desc.flags = FFA_MEMORY_REGION_TRANSACTION_TYPE_SHARE;
@@ -2887,6 +2929,7 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 	if (!buf) {
 		EMSG("Failed to retrieve cookie from rx buffer %#"PRIx64,
 		     cookie);
+		cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
 		return NULL;
 	}
 
@@ -2927,6 +2970,7 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 out:
 	/* Release RX buffer after the mem retrieve request. */
 	ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
 
 	return ret;
 }
