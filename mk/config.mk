@@ -1043,6 +1043,11 @@ ifeq ($(CFG_FFA_SERVICE),y)
 $(call force,CFG_NS_VIRTUALIZATION,n)
 endif
 
+# Direct Message 2 and polled events for the Virtio-msg/FF-A binding.
+CFG_VIRTIO_FFA ?= n
+$(eval $(call cfg-depends-all,CFG_VIRTIO_FFA,CFG_VIRTIO_MSG CFG_FFA_SERVICE \
+	 CFG_CORE_DYN_SHM))
+
 # When enabled, CFG_DRIVERS_NVMEM provides a framework to register nvmem
 # providers and allow consumer drivers to get NVMEM cells using the Device Tree.
 CFG_DRIVERS_NVMEM ?= n
