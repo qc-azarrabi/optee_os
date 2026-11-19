@@ -26,6 +26,7 @@ srcs-$(CFG_ARM64_core) += arch_scall_a64.S
 endif
 ifeq ($(CFG_CORE_FFA),y)
 srcs-y += ffa_service.c
+srcs-$(CFG_FFA_SERVICE) += ffa_memory.c
 srcs-y += thread_spmc.c
 cppflags-thread_spmc.c-y += -DTEE_IMPL_GIT_SHA1=$(TEE_IMPL_GIT_SHA1)
 srcs-$(CFG_ARM64_core) += thread_spmc_a64.S

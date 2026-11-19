@@ -67,6 +67,11 @@ bool spmc_is_reserved_id(uint16_t id);
 uint16_t thread_spmc_get_endpoint_id(void);
 uint32_t thread_spmc_get_ffa_version(void);
 
+/* Serialize a memory call with the partition's other RX/TX buffer users. */
+TEE_Result thread_spmc_memory_call(struct thread_smc_args *args,
+				   const void *tx, size_t tx_size,
+				   void *rx, size_t *rx_size);
+
 struct sp_session;
 
 struct spmc_lsp_desc {
