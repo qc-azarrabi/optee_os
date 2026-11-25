@@ -2216,7 +2216,8 @@ void notif_send_async(uint32_t value, uint16_t guest_id)
 		res = ffa_set_notification(guest_id, optee_core_lsp.sp_id,
 					   flags,
 					   BIT64(nvb->do_bottom_half_value));
-		if (res) {
+		/* Linux may have unbound the notification during removal. */
+		if (res && res != FFA_DENIED) {
 			EMSG("notification set failed with error %d", res);
 			panic();
 		}
