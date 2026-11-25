@@ -8,5 +8,6 @@ srcs-$(CFG_VIRTIO_DEVICE) += virtio_msg_be.c
 endif
 ifeq ($(CFG_VIRTIO_FFA),y)
 srcs-y += virtio_ffa_common.c
+srcs-$(CFG_VIRTIO_DRIVER) += virtio_ffa_fe.c
 srcs-$(CFG_VIRTIO_DEVICE) += virtio_ffa_be.c
 endif
