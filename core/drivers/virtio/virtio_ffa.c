@@ -289,6 +289,7 @@ TEE_Result virtio_ffa_negotiate(struct virtio_ffa *ffa)
 		virtio_msg_get_payload(response);
 	uint32_t version = 0;
 	uint32_t features = 0;
+	bool touched = false;
 	size_t size = sizeof(response);
 	TEE_Result res = TEE_SUCCESS;
 
@@ -307,6 +308,7 @@ TEE_Result virtio_ffa_negotiate(struct virtio_ffa *ffa)
 	req->transport_revision = TEE_U32_TO_LITTLE_ENDIAN(VIRTIO_MSG_REVISION);
 	req->protocol_version =
 		TEE_U32_TO_LITTLE_ENDIAN(thread_spmc_get_ffa_version());
+	touched = ffa->touched;
 	res = virtio_ffa_exchange(ffa, request, sizeof(request), response,
 				  &size);
 	if (res)
@@ -320,6 +322,8 @@ TEE_Result virtio_ffa_negotiate(struct virtio_ffa *ffa)
 	    VIRTIO_FFA_VERSION ||
 	    TEE_U32_FROM_LITTLE_ENDIAN(resp->transport_revision) !=
 	    VIRTIO_MSG_REVISION) {
+		/* A counterproposal or rejection creates no association. */
+		ffa->touched = touched;
 		res = TEE_ERROR_NOT_SUPPORTED;
 		goto out;
 	}

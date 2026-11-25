@@ -158,6 +158,14 @@ struct virtio_ffa {
 	uint32_t resume_target;
 };
 
+#ifdef CFG_DT
+/* Discover device endpoints and deliver polled events in yielding context. */
+TEE_Result virtio_ffa_fe_poll(void);
+/* Supply dedicated pages whose backing stays pinned by the mobj reference. */
+TEE_Result virtio_ffa_fe_bind(uint16_t endpoint, struct mobj *mobj,
+			      uint16_t queue_size);
+#endif
+
 TEE_Result virtio_ffa_init(struct virtio_ffa *ffa, uint16_t endpoint);
 /* Reset the association before releasing local control resources. */
 TEE_Result virtio_ffa_deinit(struct virtio_ffa *ffa);

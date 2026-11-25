@@ -178,6 +178,12 @@ TEE_Result virtio_ffa_probe_devices(struct virtio_ffa *ffa,
 			break;
 		ffa->starting_dev = dev;
 		res = virtio_msg_dev_start(dev);
+		/* A clean device-local miss leaves other devices usable. */
+		if (res == TEE_ERROR_ITEM_NOT_FOUND && !dev->vdev.driver) {
+			DMSG("FF-A peer %#x device %u unavailable",
+			     ffa->endpoint, dev_nums[n]);
+			res = virtio_msg_dev_deinit(dev);
+		}
 		if (res)
 			break;
 		ffa->starting_dev = NULL;
