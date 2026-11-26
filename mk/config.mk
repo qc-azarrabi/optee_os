@@ -1198,6 +1198,24 @@ CFG_CORE_ASYNC_NOTIF ?= n
 $(call force,_CFG_CORE_ASYNC_NOTIF_DEFAULT_IMPL,$(CFG_CORE_ASYNC_NOTIF))
 endif
 
+# Older board configurations supplied the server ID through the vsock option.
+ifdef CFG_VIRTIO_FFA_VSOCK_SERVER_ID
+CFG_VIRTIO_FFA_SERVER_ID ?= $(CFG_VIRTIO_FFA_VSOCK_SERVER_ID)
+endif
+
+# Expose one vsock device to the platform-authorized FF-A peer.
+CFG_VIRTIO_FFA_VSOCK ?= n
+$(eval $(call cfg-depends-all,CFG_VIRTIO_FFA_VSOCK,CFG_VIRTIO_FFA \
+	 CFG_VIRTIO_VSOCK_DEVICE CFG_CORE_ASYNC_NOTIF))
+ifeq ($(CFG_VIRTIO_FFA_VSOCK),y)
+ifeq ($(strip $(CFG_VIRTIO_FFA_SERVER_ID)),)
+$(error CFG_VIRTIO_FFA_SERVER_ID must identify the device partition)
+endif
+ifeq ($(strip $(CFG_VIRTIO_FFA_VSOCK_PEER_ID)),)
+$(error CFG_VIRTIO_FFA_VSOCK_PEER_ID must identify the authorized peer)
+endif
+endif
+
 ifeq ($(CFG_CORE_SEL2_SPMC),y)
 # Callout by default disabled for SPMC at S-EL2 since Hafnium may crash,
 # but allow it to be overridden for testing
