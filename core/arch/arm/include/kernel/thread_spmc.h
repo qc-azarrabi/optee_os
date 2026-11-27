@@ -23,6 +23,12 @@
 
 struct user_mode_ctx;
 
+/* Return the current RPC endpoint, or -1 if the thread cannot issue RPCs. */
+int thread_ffa_rpc_target(void);
+/* Return FFA_OK if this thread may yield during a direct request. */
+int thread_ffa_check_yield(void);
+TEE_Result thread_ffa_yield(void);
+
 struct ffa_rxtx {
 	void *rx;
 	void *tx;

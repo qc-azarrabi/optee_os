@@ -68,6 +68,7 @@ static struct spmc_lsp_desc_head lsp_head __nex_data =
 
 static unsigned int spmc_notif_lock __nex_data = SPINLOCK_UNLOCK;
 static bool spmc_notif_is_ready __nex_bss;
+static bool spmc_has_direct_yield __nex_bss;
 static int notif_intid __nex_data __maybe_unused = -1;
 
 /* Id used to look up the guest specific struct notif_vm_bitmap */
@@ -255,6 +256,57 @@ static int ffa_simple_call(uint32_t fid, unsigned long a1, unsigned long a2,
 static int __maybe_unused ffa_features(uint32_t id)
 {
 	return ffa_simple_call(FFA_FEATURES, id, 0, 0, 0);
+}
+
+int thread_ffa_rpc_target(void)
+{
+	struct thread_ctx *thr = NULL;
+
+	if (!thread_is_in_normal_mode())
+		return -1;
+	thr = threads + thread_get_id();
+	if ((thr->flags & THREAD_FLAGS_FFA_ONLY) || !thr->rpc_arg)
+		return -1;
+
+	return FFA_DST(thr->tsd.rpc_target_info);
+}
+
+int thread_ffa_check_yield(void)
+{
+	struct thread_ctx *thr = NULL;
+
+	if (!spmc_has_direct_yield)
+		return FFA_NOT_SUPPORTED;
+	if (!thread_is_in_normal_mode())
+		return FFA_DENIED;
+
+	thr = threads + thread_get_id();
+	if (thr->flags & THREAD_FLAGS_FFA_SERVICE)
+		return FFA_OK;
+	if ((thr->flags & THREAD_FLAGS_FFA_ONLY) || !thr->rpc_arg)
+		return FFA_DENIED;
+
+	return FFA_OK;
+}
+
+TEE_Result thread_ffa_yield(void)
+{
+	struct thread_smc_1_2_regs args = { .a0 = FFA_MSG_YIELD };
+	int rc = thread_ffa_check_yield();
+
+	if (rc == FFA_NOT_SUPPORTED)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (rc)
+		return TEE_ERROR_BAD_STATE;
+
+	thread_smccc_1_2(&args);
+	if (args.a0 == FFA_RUN || args.a0 == FFA_INTERRUPT ||
+	    args.a0 == FFA_SUCCESS_32)
+		return TEE_SUCCESS;
+
+	EMSG("FFA_YIELD returned %#"PRIx32" (x2 %#"PRIx32")",
+	     (uint32_t)args.a0, (uint32_t)args.a2);
+	return TEE_ERROR_BAD_STATE;
 }
 
 static int __maybe_unused ffa_set_notification(uint16_t dst, uint16_t src,
@@ -947,8 +999,11 @@ optee_lsp_handle_direct_request(struct thread_smc_1_2_regs *args,
 
 	if (args->a0 == FFA_MSG_SEND_DIRECT_REQ2) {
 #ifdef CFG_FFA_SERVICE
-		thread_ffa_alloc_and_run(args, ffa_service_thread_entry);
-		/* No thread was available; complete with an empty response. */
+		if (spmc_has_direct_yield)
+			thread_ffa_alloc_and_run(args, ffa_service_thread_entry,
+						 THREAD_FLAGS_FFA_SERVICE);
+
+		/* Complete an unserved request with an empty response. */
 		spmc_set_args(args, FFA_MSG_SEND_DIRECT_RESP2,
 			      swap_src_dst(args->a1), 0, 0, 0, 0);
 #else
@@ -2983,6 +3038,9 @@ static TEE_Result spmc_init(void)
 	DMSG("Using version %"PRIu32".%"PRIu32"",
 	     FFA_GET_MAJOR_VERSION(my_vers), FFA_GET_MINOR_VERSION(my_vers));
 	my_rxtx.ffa_vers = my_vers;
+
+	if (my_vers >= FFA_VERSION_1_2)
+		spmc_has_direct_yield = !ffa_features(FFA_MSG_YIELD);
 
 	spmc_rxtx_map(&my_rxtx);
 

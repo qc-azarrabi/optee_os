@@ -23,7 +23,7 @@ static unsigned int mem_ref_lock = SPINLOCK_UNLOCK;
 
 int spmc_sp_start_thread(struct thread_smc_1_2_regs *args)
 {
-	thread_ffa_alloc_and_run(args, spmc_sp_thread_entry);
+	thread_ffa_alloc_and_run(args, spmc_sp_thread_entry, 0);
 	/*
 	 * thread_ffa_alloc_and_run() only returns if all threads are busy.
 	 * The caller must try again.

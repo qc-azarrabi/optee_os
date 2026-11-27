@@ -6,6 +6,7 @@
 #include <assert.h>
 #include <ffa.h>
 #include <kernel/ffa_service.h>
+#include <kernel/spinlock.h>
 #include <kernel/thread_private.h>
 #include <kernel/thread_spmc.h>
 #include <string.h>
@@ -115,6 +116,65 @@ void ffa_service_call(uint16_t destination, const uint32_t uuid[4],
 	thread_smccc_1_2(args);
 }
 
+static void resume_direct_request(struct thread_smc_1_2_regs *args)
+{
+	bool busy = false;
+
+	while (args->a0 == FFA_MSG_YIELD || args->a0 == FFA_INTERRUPT) {
+		struct thread_smc_1_2_regs run = {
+			.a0 = FFA_RUN,
+			.a1 = (uint32_t)args->a1,
+		};
+
+		/* Yield our own context and keep the child's RUN target. */
+		if ((busy || args->a0 == FFA_MSG_YIELD) && thread_ffa_yield())
+			return;
+
+		thread_smccc_1_2(&run);
+		busy = run.a0 == FFA_ERROR && (int32_t)run.a2 == FFA_BUSY;
+		if (busy)
+			continue;
+
+		/* A rejected RUN alone does not terminate the original call. */
+		switch (run.a0) {
+		case FFA_ERROR:
+			if ((int32_t)run.a2 != FFA_ABORTED)
+				return;
+			break;
+		case FFA_MSG_YIELD:
+		case FFA_INTERRUPT:
+		case FFA_MSG_SEND_DIRECT_RESP2:
+			break;
+		default:
+			return;
+		}
+		*args = run;
+	}
+}
+
+void ffa_service_call_sync(uint16_t destination, const uint32_t uuid[4],
+			   struct thread_smc_1_2_regs *args)
+{
+	uint32_t exceptions = 0;
+	int rc = FFA_OK;
+
+	assert_have_no_spinlock();
+	rc = thread_ffa_check_yield();
+	if (rc) {
+		*args = (struct thread_smc_1_2_regs){
+			.a0 = FFA_ERROR, .a2 = rc,
+		};
+		return;
+	}
+
+	/* A foreign interrupt must not migrate a thread with a pending RUN. */
+	exceptions = thread_mask_exceptions(THREAD_EXCP_FOREIGN_INTR);
+	ffa_service_call(destination, uuid, args);
+	resume_direct_request(args);
+	thread_unmask_exceptions(exceptions);
+}
+
+#ifdef CFG_FFA_SERVICE
 void ffa_service_handle_request(struct thread_smc_1_2_regs *args)
 {
 	const struct ffa_service *service = NULL;
@@ -149,3 +209,4 @@ void ffa_service_handle_request(struct thread_smc_1_2_regs *args)
 		      FFA_SRC(source_destination),
 	};
 }
+#endif /* CFG_FFA_SERVICE */

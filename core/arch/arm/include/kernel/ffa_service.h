@@ -12,19 +12,6 @@
 
 #define FFA_DIRECT_MSG_WORDS	14
 
-/* UUID words use the FF-A byte encoding, as in partition manifests. */
-struct ffa_service {
-	uint32_t uuid[4];
-	/* Runs concurrently in secure threads; must not block or issue RPC. */
-	/* Overwrite @data with the reply and clear unused words. */
-	void (*direct_req)(uint16_t source,
-			   uint64_t data[FFA_DIRECT_MSG_WORDS]);
-};
-
-#define ffa_service_register(...)	\
-	SCATTERED_ARRAY_DEFINE_PG_ITEM(ffa_services, struct ffa_service) = \
-		{ __VA_ARGS__ }
-
 struct ffa_service_partition {
 	uint16_t id;
 	uint16_t execution_context;
@@ -40,9 +27,28 @@ TEE_Result ffa_service_discover(const uint32_t uuid[4],
 void ffa_service_call(uint16_t destination, const uint32_t uuid[4],
 		      struct thread_smc_1_2_regs *args);
 
+/* A returned YIELD or INTERRUPT identifies a call still pending on this PE. */
+void ffa_service_call_sync(uint16_t destination, const uint32_t uuid[4],
+			   struct thread_smc_1_2_regs *args);
+
+#ifdef CFG_FFA_SERVICE
+/* UUID words use the FF-A byte encoding, as in partition manifests. */
+struct ffa_service {
+	uint32_t uuid[4];
+	/* Runs on an FF-A service thread without a Linux RPC context. */
+	/* Overwrite @data with the reply and clear unused words. */
+	void (*direct_req)(uint16_t source,
+			   uint64_t data[FFA_DIRECT_MSG_WORDS]);
+};
+
+#define ffa_service_register(...)	\
+	SCATTERED_ARRAY_DEFINE_PG_ITEM(ffa_services, struct ffa_service) = \
+		{ __VA_ARGS__ }
+
 /* Called on a secure thread after receiving a Direct Message 2 request. */
 void ffa_service_handle_request(struct thread_smc_1_2_regs *args);
 
 void ffa_service_thread_entry(void);
+#endif /* CFG_FFA_SERVICE */
 
 #endif /* __KERNEL_FFA_SERVICE_H */
