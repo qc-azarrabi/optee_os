@@ -18,9 +18,26 @@ void mutex_init(struct mutex *m)
 	*m = (struct mutex)MUTEX_INITIALIZER;
 }
 
+#ifdef CFG_CORE_FFA
+void mutex_init_ffa(struct mutex *m)
+{
+	*m = (struct mutex)MUTEX_FFA_INITIALIZER;
+}
+#endif
+
 void mutex_init_recursive(struct recursive_mutex *m)
 {
 	*m = (struct recursive_mutex)RECURSIVE_MUTEX_INITIALIZER;
+}
+
+static TEE_Result mutex_wait(struct mutex *m, struct wait_queue_elem *wqe,
+			     uint32_t timeout_ms, const char *fname, int lineno)
+{
+#ifdef CFG_CORE_FFA
+	if (m->ffa_wait)
+		return wq_wait_final_ffa(&m->wq, wqe, timeout_ms);
+#endif
+	return wq_wait_final(&m->wq, wqe, timeout_ms, m, fname, lineno);
 }
 
 static void __mutex_lock(struct mutex *m, const char *fname, int lineno)
@@ -56,13 +73,9 @@ static void __mutex_lock(struct mutex *m, const char *fname, int lineno)
 
 		cpu_spin_unlock_xrestore(&m->spin_lock, old_itr_status);
 
-		if (!can_lock) {
-			/*
-			 * Someone else is holding the lock, wait in normal
-			 * world for the lock to become available.
-			 */
-			wq_wait_final(&m->wq, &wqe, 0, m, fname, lineno);
-		} else
+		if (!can_lock)
+			mutex_wait(m, &wqe, 0, fname, lineno);
+		else
 			return;
 	}
 }
@@ -88,6 +101,16 @@ static void __mutex_lock_recursive(struct recursive_mutex *m, const char *fname,
 	refcount_set(&m->lock_depth, 1);
 }
 
+static void mutex_wake_next(struct mutex *m, const char *fname, int lineno)
+{
+	bool ffa_wait = false;
+
+#ifdef CFG_CORE_FFA
+	ffa_wait = m->ffa_wait;
+#endif
+	wq_wake_next(&m->wq, ffa_wait, m, fname, lineno);
+}
+
 static void __mutex_unlock(struct mutex *m, const char *fname, int lineno)
 {
 	uint32_t old_itr_status;
@@ -106,7 +129,7 @@ static void __mutex_unlock(struct mutex *m, const char *fname, int lineno)
 
 	cpu_spin_unlock_xrestore(&m->spin_lock, old_itr_status);
 
-	wq_wake_next(&m->wq, m, fname, lineno);
+	mutex_wake_next(m, fname, lineno);
 }
 
 static void __mutex_unlock_recursive(struct recursive_mutex *m,
@@ -167,7 +190,7 @@ static void __mutex_read_unlock(struct mutex *m, const char *fname, int lineno)
 
 	/* Wake eventual waiters if the mutex was unlocked */
 	if (!new_state)
-		wq_wake_next(&m->wq, m, fname, lineno);
+		mutex_wake_next(m, fname, lineno);
 }
 
 static void __mutex_read_lock(struct mutex *m, const char *fname, int lineno)
@@ -201,13 +224,9 @@ static void __mutex_read_lock(struct mutex *m, const char *fname, int lineno)
 
 		cpu_spin_unlock_xrestore(&m->spin_lock, old_itr_status);
 
-		if (!can_lock) {
-			/*
-			 * Someone else is holding the lock, wait in normal
-			 * world for the lock to become available.
-			 */
-			wq_wait_final(&m->wq, &wqe, 0, m, fname, lineno);
-		} else
+		if (!can_lock)
+			mutex_wait(m, &wqe, 0, fname, lineno);
+		else
 			return;
 	}
 }
@@ -468,9 +487,9 @@ static TEE_Result __condvar_wait_timeout(struct condvar *cv, struct mutex *m,
 
 	/* Wake eventual waiters if the mutex was unlocked */
 	if (!new_state)
-		wq_wake_next(&m->wq, m, fname, lineno);
+		mutex_wake_next(m, fname, lineno);
 
-	res = wq_wait_final(&m->wq, &wqe, timeout_ms, m, fname, lineno);
+	res = mutex_wait(m, &wqe, timeout_ms, fname, lineno);
 
 	if (old_state > 0)
 		mutex_read_lock(m);

@@ -14,9 +14,15 @@ struct mutex {
 	unsigned spin_lock;	/* used when operating on this struct */
 	struct wait_queue wq;
 	short state;		/* -1: write, 0: unlocked, > 0: readers */
+#ifdef CFG_CORE_FFA
+	bool ffa_wait;		/* FF-A service and RPC-capable threads */
+#endif
 };
 
 #define MUTEX_INITIALIZER { .wq = WAIT_QUEUE_INITIALIZER }
+#ifdef CFG_CORE_FFA
+#define MUTEX_FFA_INITIALIZER { .wq = WAIT_QUEUE_INITIALIZER, .ffa_wait = true }
+#endif
 
 struct recursive_mutex {
 	struct mutex m;		/* used when lock_depth goes 0 -> 1 or 1 -> 0 */
@@ -30,6 +36,9 @@ struct recursive_mutex {
 TAILQ_HEAD(mutex_head, mutex);
 
 void mutex_init(struct mutex *m);
+#ifdef CFG_CORE_FFA
+void mutex_init_ffa(struct mutex *m);
+#endif
 void mutex_destroy(struct mutex *m);
 
 void mutex_init_recursive(struct recursive_mutex *m);

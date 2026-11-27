@@ -911,6 +911,7 @@ static void handle_blocking_call(struct thread_smc_1_2_regs *args)
 		spmc_set_args(args, direct_resp_fid,
 			      swap_src_dst(args->a1), 0, 0,
 			      THREAD_RPC_MAX_NUM_PARAMS, sec_caps);
+		args->a6 = NOTIF_VALUE_MAX;
 		break;
 	case OPTEE_FFA_UNREGISTER_SHM:
 		spmc_set_args(args, direct_resp_fid, swap_src_dst(args->a1), 0,

@@ -19,6 +19,9 @@ struct wait_queue_elem {
 	short handle;
 	bool done;
 	bool wait_read;
+#ifdef CFG_CORE_FFA
+	int rpc_target;
+#endif
 	struct condvar *cv;
 	SLIST_ENTRY(wait_queue_elem) link;
 };
@@ -33,8 +36,7 @@ void wq_init(struct wait_queue *wq);
  * function is supposed to be called before the lock that protects the
  * resource we need to wait for is released.
  *
- * One call to this function must be followed by one call to wq_wait_final()
- * on the same wait queue element.
+ * Finish the wait exactly once to remove the element from the queue.
  */
 void wq_wait_init_condvar(struct wait_queue *wq, struct wait_queue_elem *wqe,
 			struct condvar *cv, bool wait_read);
@@ -50,9 +52,14 @@ TEE_Result wq_wait_final(struct wait_queue *wq, struct wait_queue_elem *wqe,
 			 uint32_t timeout_ms, const void *sync_obj,
 			 const char *fname, int lineno);
 
-/* Wakes up the first wait queue element in the wait queue, if there is one */
-void wq_wake_next(struct wait_queue *wq, const void *sync_obj,
-		const char *fname, int lineno);
+#ifdef CFG_CORE_FFA
+TEE_Result wq_wait_final_ffa(struct wait_queue *wq, struct wait_queue_elem *wqe,
+			     uint32_t timeout_ms);
+#endif
+
+/* Mark one writer or eligible readers ready and notify reachable waiters. */
+void wq_wake_next(struct wait_queue *wq, bool ffa_wait, const void *sync_obj,
+		  const char *fname, int lineno);
 
 /* Returns true if the wait queue doesn't contain any elements */
 bool wq_is_empty(struct wait_queue *wq);

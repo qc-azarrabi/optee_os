@@ -12,6 +12,15 @@
 #include <trace.h>
 #include <types_ext.h>
 
+#ifdef CFG_CORE_FFA
+#include <arm.h>
+#include <kernel/panic.h>
+#include <kernel/tee_time.h>
+#include <kernel/thread_spmc.h>
+
+#define WQ_RPC_POLL_MS	1
+#endif
+
 static unsigned wq_spin_lock;
 
 
@@ -20,7 +29,8 @@ void wq_init(struct wait_queue *wq)
 	*wq = (struct wait_queue)WAIT_QUEUE_INITIALIZER;
 }
 
-static TEE_Result do_notif(bool wait, int id, uint32_t timeout_ms,
+static TEE_Result do_notif(bool wait, int id, uint32_t base,
+			   uint32_t timeout_ms,
 			   const char *cmd_str __maybe_unused,
 			   const void *sync_obj __maybe_unused,
 			   const char *fname, int lineno __maybe_unused)
@@ -34,10 +44,9 @@ static TEE_Result do_notif(bool wait, int id, uint32_t timeout_ms,
 		DMSG("%s thread %d %p", cmd_str, id, sync_obj);
 
 	if (wait)
-		res = notif_wait_timeout(id + NOTIF_SYNC_VALUE_BASE,
-					 timeout_ms);
+		res = notif_wait_timeout(base + id, timeout_ms);
 	else
-		res = notif_send_sync(id + NOTIF_SYNC_VALUE_BASE);
+		res = notif_send_sync(base + id);
 	if (res)
 		DMSG("%s thread %d res %#"PRIx32, cmd_str, id, res);
 
@@ -64,6 +73,9 @@ void wq_wait_init_condvar(struct wait_queue *wq, struct wait_queue_elem *wqe,
 	uint32_t old_itr_status;
 
 	wqe->handle = thread_get_id();
+#ifdef CFG_CORE_FFA
+	wqe->rpc_target = thread_ffa_rpc_target();
+#endif
 	wqe->done = false;
 	wqe->wait_read = wait_read;
 	wqe->cv = cv;
@@ -83,8 +95,8 @@ static TEE_Result wq_wait_final_helper(struct wait_queue *wq,
 {
 	uint32_t old_itr_status = 0;
 
-	do_notif(true, wqe->handle, timeout_ms, "sleep", sync_obj, fname,
-		 lineno);
+	do_notif(true, wqe->handle, NOTIF_SYNC_VALUE_BASE, timeout_ms, "sleep",
+		 sync_obj, fname, lineno);
 
 	old_itr_status = cpu_spin_lock_xsave(&wq_spin_lock);
 	SLIST_REMOVE(wq, wqe, wait_queue_elem, link);
@@ -104,15 +116,76 @@ TEE_Result wq_wait_final(struct wait_queue *wq, struct wait_queue_elem *wqe,
 				    lineno);
 }
 
-void wq_wake_next(struct wait_queue *wq, const void *sync_obj,
-			const char *fname, int lineno)
+#ifdef CFG_CORE_FFA
+static void wq_wait_rpc_interval(int handle)
+{
+	TEE_Result res = notif_wait_timeout(NOTIF_FFA_WAIT_BASE + handle,
+					    WQ_RPC_POLL_MS);
+
+	/* Give Linux a scheduling opportunity if it rejects the wait key. */
+	if (res && res != TEE_ERROR_TIMEOUT)
+		tee_time_wait(WQ_RPC_POLL_MS);
+}
+
+TEE_Result wq_wait_final_ffa(struct wait_queue *wq, struct wait_queue_elem *wqe,
+			     uint32_t timeout_ms)
+{
+	uint64_t start = 0;
+	uint64_t ticks = 0;
+	TEE_Result res = TEE_SUCCESS;
+	uint32_t exceptions = 0;
+
+	if (timeout_ms) {
+		start = barrier_read_counter_timer();
+		ticks = DIV_ROUND_UP((uint64_t)timeout_ms * read_cntfrq(), 1000);
+	}
+
+	exceptions = cpu_spin_lock_xsave(&wq_spin_lock);
+	while (!wqe->done) {
+		if (timeout_ms &&
+		    barrier_read_counter_timer() - start >= ticks) {
+			res = TEE_ERROR_TIMEOUT;
+			break;
+		}
+		cpu_spin_unlock_xrestore(&wq_spin_lock, exceptions);
+		/* Unlock can mark this waiter done while it sleeps or yields. */
+		if (wqe->rpc_target >= 0)
+			wq_wait_rpc_interval(wqe->handle);
+		else
+			res = thread_ffa_yield();
+		exceptions = cpu_spin_lock_xsave(&wq_spin_lock);
+		if (res)
+			break;
+	}
+	if (wqe->done)
+		res = TEE_SUCCESS;
+	SLIST_REMOVE(wq, wqe, wait_queue_elem, link);
+	cpu_spin_unlock_xrestore(&wq_spin_lock, exceptions);
+
+	/* An untimed lock can only continue after a wakeup. */
+	if (res && !timeout_ms)
+		panic("FF-A mutex waiter could not yield");
+
+	return res;
+}
+#endif
+
+void wq_wake_next(struct wait_queue *wq, bool ffa_wait __maybe_unused,
+		  const void *sync_obj, const char *fname, int lineno)
 {
 	uint32_t old_itr_status;
 	struct wait_queue_elem *wqe;
-	int handle = -1;
-	bool do_wakeup = false;
 	bool wake_type_assigned = false;
 	bool wake_read = false; /* avoid gcc warning */
+	uint32_t base = NOTIF_SYNC_VALUE_BASE;
+#ifdef CFG_CORE_FFA
+	int rpc_target = -1;
+
+	if (ffa_wait) {
+		base = NOTIF_FFA_WAIT_BASE;
+		rpc_target = thread_ffa_rpc_target();
+	}
+#endif
 
 	/*
 	 * If next type is wait_read wakeup all wqe with wait_read true.
@@ -121,6 +194,8 @@ void wq_wake_next(struct wait_queue *wq, const void *sync_obj,
 	 */
 
 	while (true) {
+		int handle = -1;
+
 		old_itr_status = cpu_spin_lock_xsave(&wq_spin_lock);
 
 		SLIST_FOREACH(wqe, wq, link) {
@@ -137,20 +212,27 @@ void wq_wake_next(struct wait_queue *wq, const void *sync_obj,
 				continue;
 
 			wqe->done = true;
+#ifdef CFG_CORE_FFA
+			/* SEND can reach only a waiter on our RPC endpoint. */
+			if (ffa_wait && (rpc_target < 0 ||
+					 rpc_target != wqe->rpc_target)) {
+				if (wake_read)
+					continue;
+				break;
+			}
+#endif
 			handle = wqe->handle;
-			do_wakeup = true;
 			break;
 		}
 
 		cpu_spin_unlock_xrestore(&wq_spin_lock, old_itr_status);
 
-		if (do_wakeup)
-			do_notif(false, handle, 0,
-				 "wake ", sync_obj, fname, lineno);
-
-		if (!do_wakeup || !wake_read)
+		if (handle < 0)
 			break;
-		do_wakeup = false;
+		do_notif(false, handle, base, 0, "wake ", sync_obj, fname,
+			 lineno);
+		if (!wake_read)
+			break;
 	}
 }
 

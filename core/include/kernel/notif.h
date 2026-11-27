@@ -20,7 +20,7 @@
  * 1..NOTIF_ASYNC_MAX	    Free for signalling in PTAs and should be
  *			    allocated with notif_alloc_async_value()
  * NOTIF_SYNC_VALUE_BASE..  Used as NOTIF_SYNC_VALUE_BASE + thread_id
- * NOTIF_VALUE_MAX	    for mutex and condvar wait/wakeup
+ * NOTIF_FFA_WAIT_BASE..    Separate per-thread keys for bounded FF-A waits
  *
  * Any value can be signalled with notif_send_sync() while only the ones
  * <= NOTIF_ASYNC_VALUE_MAX can be signalled with notif_send_async().
@@ -33,8 +33,15 @@
 #define NOTIF_SYNC_VALUE_BASE		0
 #endif
 
+#ifdef CFG_CORE_FFA
+/* A late SEND for a bounded wait must not wake an ordinary waiter. */
+#define NOTIF_FFA_WAIT_BASE		(NOTIF_SYNC_VALUE_BASE + CFG_NUM_THREADS)
+#define NOTIF_VALUE_MAX			(NOTIF_FFA_WAIT_BASE + \
+					 CFG_NUM_THREADS - 1)
+#else
 #define NOTIF_VALUE_MAX			(NOTIF_SYNC_VALUE_BASE + \
 					 CFG_NUM_THREADS)
+#endif
 
 #define NOTIF_VALUE_DO_BOTTOM_HALF	0
 
