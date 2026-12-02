@@ -695,9 +695,11 @@ TEE_Result mobj_ffa_unregister_by_cookie(uint64_t cookie)
 		res = TEE_ERROR_BUSY;
 		goto out;
 	}
+	res = thread_spmc_relinquish(cookie);
+	if (res)
+		goto out;
 	mf = pop_from_list(&shm_inactive_head, cmp_cookie, cookie);
 	mobj_ffa_spmc_delete(mf);
-	thread_spmc_relinquish(cookie);
 #endif
 	res = TEE_SUCCESS;
 

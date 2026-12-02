@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2020-2025, Linaro Limited.
  * Copyright (c) 2019-2026, Arm Limited. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <assert.h>
@@ -2901,6 +2902,27 @@ static uint32_t get_ffa_version(uint32_t my_version)
 	return args.a0;
 }
 
+static TEE_Result ffa_to_tee_result(int rc)
+{
+	switch (rc) {
+	case FFA_OK:
+		return TEE_SUCCESS;
+	case FFA_BUSY:
+	case FFA_RETRY:
+		return TEE_ERROR_BUSY;
+	case FFA_DENIED:
+		return TEE_ERROR_ACCESS_DENIED;
+	case FFA_NO_MEMORY:
+		return TEE_ERROR_OUT_OF_MEMORY;
+	case FFA_NOT_SUPPORTED:
+		return TEE_ERROR_NOT_SUPPORTED;
+	case FFA_INVALID_PARAMETERS:
+		return TEE_ERROR_BAD_PARAMETERS;
+	default:
+		return TEE_ERROR_COMMUNICATION;
+	}
+}
+
 static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 			       uint32_t *tot_len, uint32_t *frag_len)
 {
@@ -2981,21 +3003,20 @@ static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 	return my_rxtx.rx;
 }
 
-void thread_spmc_relinquish(uint64_t cookie)
+TEE_Result thread_spmc_relinquish(uint64_t cookie)
 {
-	struct ffa_mem_relinquish *relinquish_desc = my_rxtx.tx;
-	struct thread_smc_args args = {
-		.a0 = FFA_MEM_RELINQUISH,
-	};
+	struct ffa_mem_relinquish *desc = my_rxtx.tx;
+	uint32_t exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	int rc = 0;
 
-	memset(relinquish_desc, 0, sizeof(*relinquish_desc));
-	relinquish_desc->handle = cookie;
-	relinquish_desc->flags = 0;
-	relinquish_desc->endpoint_count = 1;
-	relinquish_desc->endpoint_id_array[0] = optee_core_lsp.sp_id;
-	thread_smccc(&args);
-	if (!is_ffa_success(args.a0))
-		EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
+	desc->handle = cookie;
+	desc->flags = 0;
+	desc->endpoint_count = 1;
+	desc->endpoint_id_array[0] = optee_core_lsp.sp_id;
+	rc = ffa_simple_call(FFA_MEM_RELINQUISH, 0, 0, 0, 0);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+
+	return ffa_to_tee_result(rc);
 }
 
 static int set_pages(struct mobj_ffa *mf, uint64_t cookie, void *buf,

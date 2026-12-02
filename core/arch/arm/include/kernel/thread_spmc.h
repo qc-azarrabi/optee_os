@@ -85,7 +85,7 @@ thread_spmc_set_async_notif_intid(int intid __unused)
 
 struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 						   enum mobj_use_case use_case);
-void thread_spmc_relinquish(uint64_t memory_region_handle);
+TEE_Result thread_spmc_relinquish(uint64_t memory_region_handle);
 #endif
 
 #if defined(CFG_CORE_DYN_PROTMEM) && defined(CFG_CORE_FFA)
