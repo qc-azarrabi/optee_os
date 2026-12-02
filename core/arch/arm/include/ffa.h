@@ -148,8 +148,14 @@
 /* Memory attributes: Non-secure, from version 1.1 */
 #define FFA_MEM_REG_ATTR_NS		BIT(6)
 
+/* Memory access permissions: Read-only */
+#define FFA_MEM_ACC_RO			BIT(0)
+
 /* Memory access permissions: Read-write */
 #define FFA_MEM_ACC_RW			BIT(1)
+
+/* Memory access permissions: non-executable */
+#define FFA_MEM_ACC_NX			BIT(2)
 
 /* Memory access permissions: executable */
 #define FFA_MEM_ACC_EXE			BIT(3)

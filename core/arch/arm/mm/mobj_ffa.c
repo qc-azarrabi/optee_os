@@ -1046,7 +1046,14 @@ static const struct mobj_ops mobj_ffa_mem_ops = {
 	.dec_map = ffa_shm_dec_map,
 };
 
-static TEE_Result mobj_ffa_mem_init(struct mobj_ffa *mf, struct mobj **mobj)
+bool mobj_ffa_mem_is_busy(struct mobj *mobj)
+{
+	assert(mobj->ops == &mobj_ffa_mem_ops);
+	return refcount_val(&mobj->refc) != 1 ||
+	       refcount_val(&to_mobj_ffa_shm(mobj)->mapcount);
+}
+
+TEE_Result mobj_ffa_mem_init(struct mobj_ffa *mf, struct mobj **mobj)
 {
 	struct mobj_ffa_shm *m = to_mobj_ffa_shm(&mf->mobj);
 	size_t count = get_page_count(mf);
