@@ -8,6 +8,7 @@
 
 #include <kernel/thread.h>
 #include <scattered_array.h>
+#include <tee_api_types.h>
 
 #define FFA_DIRECT_MSG_WORDS	14
 
@@ -23,6 +24,21 @@ struct ffa_service {
 #define ffa_service_register(...)	\
 	SCATTERED_ARRAY_DEFINE_PG_ITEM(ffa_services, struct ffa_service) = \
 		{ __VA_ARGS__ }
+
+struct ffa_service_partition {
+	uint16_t id;
+	uint16_t execution_context;
+	uint32_t properties;
+};
+
+/* @count is capacity, then count; SHORT_BUFFER returns the required count. */
+TEE_Result ffa_service_discover(const uint32_t uuid[4],
+				struct ffa_service_partition *partitions,
+				size_t *count);
+
+/* Send x4-x17 in @args; return the complete FF-A outcome without retrying. */
+void ffa_service_call(uint16_t destination, const uint32_t uuid[4],
+		      struct thread_smc_1_2_regs *args);
 
 /* Called on a secure thread after receiving a Direct Message 2 request. */
 void ffa_service_handle_request(struct thread_smc_1_2_regs *args);
