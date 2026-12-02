@@ -20,6 +20,11 @@ struct ffa_memory {
 /* Return an unmapped mobj for pages the caller pins until the last put. */
 struct mobj *ffa_memory_from_pages(const paddr_t *pages, size_t count);
 
+/* Retain the backing pages and @mobj until reclaim succeeds. */
+TEE_Result ffa_memory_share(struct mobj *mobj, uint16_t receiver, uint64_t tag,
+			    bool writable, uint64_t *handle);
+TEE_Result ffa_memory_reclaim(uint64_t handle);
+
 /* Return an unmapped mobj in @mem. Relinquish a granted handle on error. */
 TEE_Result ffa_memory_retrieve(struct ffa_memory *mem, uint16_t sender,
 			       uint64_t handle, uint64_t tag, uint32_t pages,

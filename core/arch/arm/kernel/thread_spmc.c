@@ -24,6 +24,7 @@
 #include <kernel/thread_spmc.h>
 #include <kernel/virtualization.h>
 #include <libfdt.h>
+#include <malloc.h>
 #include <mm/core_mmu.h>
 #include <mm/mobj.h>
 #include <mm/vm.h>
@@ -3278,6 +3279,112 @@ TEE_Result ffa_memory_relinquish(struct ffa_memory *mem)
 	} while (retry_busy(res, ++attempts));
 	if (!res)
 		mem->retrieved = false;
+	return res;
+}
+
+static TEE_Result share_region(const struct ffa_mem_transaction_x *request,
+			       uint16_t receiver, uint8_t perm,
+			       const struct ffa_mem_region *region,
+			       uint64_t *handle)
+{
+	struct thread_smc_args args = { .a0 = FFA_MEM_SHARE_32 };
+	uint32_t exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	size_t offs = write_mem_transaction(request, receiver, perm, true);
+	size_t size = sizeof(*region) + region->address_range_count *
+					sizeof(struct ffa_address_range);
+	TEE_Result res = TEE_ERROR_SHORT_BUFFER;
+
+	if (size <= my_rxtx.size - offs) {
+		memcpy((uint8_t *)my_rxtx.tx + offs, region, size);
+		args.a1 = offs + size;
+		args.a2 = args.a1;
+		thread_smccc(&args);
+		res = ffa_to_tee_result(get_ffa_ret_code(&args));
+		if (!res)
+			*handle = reg_pair_to_64(args.a3, args.a2);
+	}
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	return res;
+}
+
+TEE_Result ffa_memory_share(struct mobj *mobj, uint16_t receiver, uint64_t tag,
+			    bool writable, uint64_t *handle)
+{
+	struct ffa_mem_transaction_x request = {
+		.sender_id = optee_core_lsp.sp_id,
+		.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR,
+		.tag = tag,
+	};
+	uint8_t perm = writable ? FFA_MEM_ACC_RW : FFA_MEM_ACC_RO;
+	struct ffa_address_range *range = NULL;
+	struct ffa_mem_region *region = NULL;
+	unsigned int attempts = 0;
+	uint32_t mem_type = 0;
+	paddr_t prev = 0;
+	size_t count = 0;
+	size_t n = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (my_rxtx.ffa_vers < FFA_VERSION_1_2)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (!handle || !mobj_is_nonsec(mobj) ||
+	    !IS_ALIGNED(mobj->size, SMALL_PAGE_SIZE) ||
+	    mobj_get_mem_type(mobj, &mem_type) ||
+	    mem_type != TEE_MATTR_MEM_TYPE_CACHED)
+		return TEE_ERROR_BAD_PARAMETERS;
+	count = mobj->size / SMALL_PAGE_SIZE;
+	if (!count || count > FFA_MEMORY_MAX_PAGES)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	region = calloc(1, sizeof(*region) + count * sizeof(*range));
+	if (!region)
+		return TEE_ERROR_OUT_OF_MEMORY;
+	region->total_page_count = count;
+	for (n = 0; n < count; n++) {
+		paddr_t pa = 0;
+
+		/* Use the exact address to reject a partial first page. */
+		res = mobj_get_pa(mobj, n * SMALL_PAGE_SIZE, 0, &pa);
+		if (res)
+			goto out;
+		if (!IS_ALIGNED(pa, SMALL_PAGE_SIZE) ||
+		    !core_pbuf_is(CORE_MEM_NON_SEC, pa, SMALL_PAGE_SIZE)) {
+			res = TEE_ERROR_BAD_PARAMETERS;
+			goto out;
+		}
+		if (!range || pa <= prev || pa - prev != SMALL_PAGE_SIZE) {
+			range = region->address_range_array +
+				region->address_range_count;
+			region->address_range_count++;
+			range->address = pa;
+		}
+		range->page_count++;
+		prev = pa;
+	}
+
+	do {
+		res = share_region(&request, receiver, perm, region, handle);
+	} while (retry_busy(res, ++attempts));
+out:
+	free(region);
+	return res;
+}
+
+TEE_Result ffa_memory_reclaim(uint64_t handle)
+{
+	unsigned int attempts = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (my_rxtx.ffa_vers < FFA_VERSION_1_2)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (handle == OPTEE_MSG_FMEM_INVALID_GLOBAL_ID)
+		return TEE_ERROR_BAD_PARAMETERS;
+	do {
+		int rc = ffa_simple_call(FFA_MEM_RECLAIM, low32_from_64(handle),
+					 high32_from_64(handle), 0, 0);
+
+		res = ffa_to_tee_result(rc);
+	} while (retry_busy(res, ++attempts));
 	return res;
 }
 
