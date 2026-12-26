@@ -141,5 +141,13 @@
 /* Bind, receive and unbind notifications from a peer OP-TEE partition. */
 #define PTA_INVOKE_TESTS_CMD_FFA_NOTIF		16
 
+/* Connect to the server and verify the echoed stream. */
+#define PTA_INVOKE_TESTS_CMD_VSOCK_CLIENT	17
+
+/* [in] value[0].a selects LISTEN or ECHO on the same session. */
+#define PTA_INVOKE_TESTS_CMD_VSOCK_SERVER	18
+#define PTA_INVOKE_TESTS_VSOCK_LISTEN		0
+#define PTA_INVOKE_TESTS_VSOCK_ECHO		1
+
 #endif /*__PTA_INVOKE_TESTS_H*/
 

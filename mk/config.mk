@@ -1216,6 +1216,12 @@ $(error CFG_VIRTIO_FFA_VSOCK_PEER_ID must identify the authorized peer)
 endif
 endif
 
+# Test stream sockets using the two OP-TEE partitions.
+CFG_VSOCK_TEST ?= n
+$(eval $(call cfg-depends-all,CFG_VSOCK_TEST,CFG_VIRTIO_VSOCK_DEVICE \
+	 CFG_VIRTIO_VSOCK_DRIVER CFG_CORE_ASYNC_NOTIF \
+	 CFG_TEE_CORE_EMBED_INTERNAL_TESTS))
+
 ifeq ($(CFG_CORE_SEL2_SPMC),y)
 # Callout by default disabled for SPMC at S-EL2 since Hafnium may crash,
 # but allow it to be overridden for testing

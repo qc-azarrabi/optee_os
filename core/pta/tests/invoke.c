@@ -397,6 +397,10 @@ static TEE_Result open_session(uint32_t nParamTypes __unused,
 
 static void close_session(void *pSessionContext __unused)
 {
+#ifdef CFG_VSOCK_TEST
+	if (pSessionContext)
+		core_vsock_server_close(pSessionContext);
+#endif
 	DMSG("close entry point for pseudo ta \"%s\"", TA_NAME);
 }
 
@@ -441,6 +445,20 @@ static TEE_Result invoke_command(void *pSessionContext __unused,
 		if (nParamTypes)
 			return TEE_ERROR_BAD_PARAMETERS;
 		return core_ffa_test(nCommandID);
+#endif
+#ifdef CFG_VSOCK_TEST
+	case PTA_INVOKE_TESTS_CMD_VSOCK_CLIENT:
+		if (nParamTypes)
+			return TEE_ERROR_BAD_PARAMETERS;
+		return core_vsock_client();
+	case PTA_INVOKE_TESTS_CMD_VSOCK_SERVER:
+		if (nParamTypes != TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+						   TEE_PARAM_TYPE_NONE,
+						   TEE_PARAM_TYPE_NONE,
+						   TEE_PARAM_TYPE_NONE))
+			return TEE_ERROR_BAD_PARAMETERS;
+		return core_vsock_server(&ts_get_current_session()->user_ctx,
+					 pParams[0].value.a);
 #endif
 	case PTA_INVOKE_TESTS_CMD_ASLR:
 		return core_aslr_tests(nParamTypes, pParams);

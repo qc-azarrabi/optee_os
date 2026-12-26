@@ -32,6 +32,9 @@ static inline TEE_Result core_lockdep_tests(
 #endif
 
 TEE_Result core_ffa_test(uint32_t cmd);
+TEE_Result core_vsock_client(void);
+TEE_Result core_vsock_server(void **ctx, uint32_t action);
+void core_vsock_server_close(void *ctx);
 
 TEE_Result core_aslr_tests(uint32_t param_types,
 			   TEE_Param params[TEE_NUM_PARAMS]);

@@ -3,6 +3,7 @@ srcs-y += invoke.c
 srcs-$(call cfg-one-enabled,CFG_FFA_MEMORY_TEST CFG_FFA_NOTIF_TEST) += ffa.c
 srcs-$(CFG_FFA_MEMORY_TEST) += ffa_memory.c
 srcs-$(CFG_FFA_NOTIF_TEST) += ffa_notif.c
+srcs-$(CFG_VSOCK_TEST) += vsock.c
 srcs-$(CFG_LOCKDEP) += lockdep.c
 srcs-y += misc.c
 cflags-misc.c-y += -fno-builtin
